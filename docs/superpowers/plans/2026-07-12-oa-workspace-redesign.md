@@ -198,12 +198,23 @@ Expected: 两个命令均通过，无 ESLint 错误。
 
 当前目录没有 `.git`，不执行 Git 提交。
 
+- [ ] **Step 6: 对齐政策跟进动作与状态反馈**
+
+扩展 `tests/unit/policy-list-client.test.tsx`，使用一条“待研判”和一条“已转项目”机会，断言只有待研判机会显示“标记跟进”。点击后断言该条目的标签变为“跟进中”，切换“跟进中”筛选后仅显示已更新的条目。先运行并确认旧实现失败，因为它会给所有状态显示动作。
+
+随后在 `PolicyListClient` 中只为 `status === '待研判'` 的条目渲染“标记跟进”，并让 live feedback 包含被更新机会的标题和结果状态。保留原有 demo 刷新说明。
+
+Run: `pnpm vitest run tests/unit/policy-list-client.test.tsx && pnpm lint`
+
+Expected: PASS；已转项目不会显示误导性的跟进动作。
+
 ### Task 3: 重组管理驾驶舱
 
 **Files:**
 - Create: `components/dashboard/attention-list.tsx`
 - Modify: `components/dashboard/dashboard-cards.tsx`
 - Modify: `app/page.tsx`
+- Modify: `app/globals.css`
 - Modify: `tests/unit/dashboard-cards.test.tsx`
 - Create: `tests/unit/attention-list.test.tsx`
 
@@ -269,12 +280,39 @@ Expected: PASS。
 
 当前目录没有 `.git`，不执行 Git 提交。
 
+- [ ] **Step 6: 补齐驾驶舱动态数据、表格空状态与视觉集成**
+
+先在 `tests/unit/dashboard-cards.test.tsx` 中为五种指标和色调添加断言，并新建 `tests/unit/dashboard-page-config.test.ts`：
+
+```ts
+import { describe, expect, it } from 'vitest'
+import { dynamic } from '@/app/page'
+
+describe('Dashboard page configuration', () => {
+  it('renders dynamically so aggregated project data is current', () => {
+    expect(dynamic).toBe('force-dynamic')
+  })
+})
+```
+
+Run: `pnpm vitest run tests/unit/dashboard-cards.test.tsx tests/unit/dashboard-page-config.test.ts`
+
+Expected: FAIL，因为 `dynamic` 尚未导出。
+
+随后在 `app/page.tsx` 顶部增加 `export const dynamic = 'force-dynamic'`。重点项目表格必须放入 `<div className="table-wrap">`，具有 `aria-label="重点项目"`，并在 `projects.length === 0` 时显示 `<td colSpan={5}>暂无重点项目。</td>`。在 `app/globals.css` 增加 `.metric-grid`、`.metric-card`、`.metric-card--info`、`.metric-card--warning`、`.metric-card--danger`、`.metric-card--success`、`.table-wrap`、`.data-table` 及其表头/行规则；使用既有令牌、tabular 数字、响应式列数和窄屏最小表宽，不得引入渐变或硬编码的非语义状态颜色。
+
+Run: `pnpm vitest run tests/unit/dashboard-cards.test.tsx tests/unit/dashboard-page-config.test.ts && pnpm lint`
+
+Expected: PASS。
+
 ### Task 4: 将项目列表改为可筛选项目台账
 
 **Files:**
 - Modify: `components/projects/project-list-client.tsx`
 - Modify: `app/globals.css`
 - Modify: `tests/e2e/project-lifecycle.spec.ts`
+- Create: `tests/e2e/project-ledger.spec.ts`
+- Modify: `playwright.config.ts`
 
 - [ ] **Step 1: 添加失败的项目列表端到端断言**
 
@@ -317,6 +355,23 @@ Expected: PASS，仍能新建项目并进入详情页。
 
 当前目录没有 `.git`，不执行 Git 提交。
 
+- [ ] **Step 6: 补齐项目台账的可访问颜色与自包含端到端验证**
+
+先新增 `tests/e2e/project-ledger.spec.ts`，使用现有种子项目验证：键入一个不存在的关键词时显示 `role="status"` 的空状态；点击“清除筛选”后台账恢复；选择“执行中”阶段后表格保留执行中项目及项目详情链接。该测试运行在新的 3001 端口，不依赖人工启动的 3000 开发服务器。
+
+在 `playwright.config.ts` 增加：
+
+```ts
+webServer: { command: 'pnpm dev -- --port 3001', url: 'http://127.0.0.1:3001', reuseExistingServer: !process.env.CI },
+use: { baseURL: 'http://127.0.0.1:3001', channel: 'chrome', ...devices['Desktop Chrome'] },
+```
+
+随后将 `.status-success` 文字色改为与 `#eaf8f2` 达到至少 4.5:1 对比度的深绿，例如 `#0f6e4b`。保留现有 success 背景和其它色调。
+
+Run: `pnpm exec playwright test tests/e2e/project-ledger.spec.ts --reporter=line`
+
+Expected: PASS，测试自行启动并关闭 3001 开发服务器；无端口 3000 依赖。
+
 ### Task 5: 重构项目详情与既有操作区
 
 **Files:**
@@ -324,6 +379,7 @@ Expected: PASS，仍能新建项目并进入详情页。
 - Modify: `components/projects/project-create-dialog.tsx`
 - Modify: `app/globals.css`
 - Modify: `tests/e2e/project-lifecycle.spec.ts`
+- Create: `tests/unit/project-create-dialog.test.tsx`
 
 - [ ] **Step 1: 为详情页增加失败的可访问性断言**
 
@@ -364,6 +420,38 @@ Expected: 3 个场景全部通过，新增任务、风险、到账和阶段推�
 - [ ] **Step 5: 记录提交不可用**
 
 当前目录没有 `.git`，不执行 Git 提交。
+
+- [ ] **Step 6: 补齐详情操作反馈、逾期可见性、弹窗键盘行为与回归覆盖**
+
+新增 `tests/unit/project-create-dialog.test.tsx`，mock `fetch` 拒绝并验证：错误以 `role="alert"` 显示“保存失败，请重试。”，保存按钮回到可用状态。先运行该测试，确认旧实现因未捕获异常失败，再在 `ProjectCreateDialog` 的提交逻辑中使用 `try/catch/finally`，仅在成功时跳转。
+
+将项目详情客户端化：任务区标题旁显示 `project.overdueTaskCount > 0` 时的 `StatusBadge tone="danger"` 文本“逾期 N 项”；风险显示已关闭时用 success 标签“已关闭”；到账项目的 secondary text 包含 `receipt.evidence`（存在时）。项目阶段推进、任务、风险和到账表单以 JSON `fetch` 提交：提交期间禁用保存/推进按钮并显示“提交中…”，失败时在表单内显示 `role="alert"` 以及“请检查输入后重试。”，成功时回到 `projectUrl`。不得变更端点或字段名。
+
+`FormModal` 与新建项目弹窗需要在打开时聚焦第一个可聚焦控件、处理 Escape 关闭、在 Tab/Shift+Tab 时保持焦点在对话框内，并在关闭时尽力恢复此前焦点。保持 `role="dialog"` 与 `aria-modal="true"`。
+
+把 `.button` 最小高度调至 44px；新增或调整必要的 `.form-feedback`、`.detail-panel__heading` 状态区域样式，继续使用现有设计令牌。
+
+在 `project-lifecycle.spec.ts` 新增：
+
+1. 一个通过 API 创建项目并连续推进到 COMPLETED 的场景，断言“生命周期推进”区域说明已完成且不再有推进按钮；
+2. 一个通过 API 创建带逾期任务的项目，断言任务区展示“逾期 1 项”；
+3. 在 375px 和 1440px 访问 `/projects`，断言主导航、台账和新建按钮可见，且 `document.documentElement.scrollWidth <= document.documentElement.clientWidth`。
+
+Run: `pnpm vitest run tests/unit/project-create-dialog.test.tsx && pnpm exec playwright test tests/e2e/project-lifecycle.spec.ts --reporter=line && pnpm lint`
+
+Expected: PASS；失败提交不会出现未处理异常或 raw JSON 页面。
+
+- [ ] **Step 7: 为路由式详情弹窗恢复触发焦点**
+
+在生命周期 E2E 测试中加入：加载项目详情、聚焦“新增任务”、使用键盘打开弹窗、按 Escape 回到基础详情 URL，然后断言 `document.activeElement.id === 'add-task-trigger'`。先运行该测试并确认旧实现失败。
+
+详情页为新增任务、风险、到账触发器分配稳定 id，并在触发导航前把目标 id 写入 `sessionStorage`。当没有任何弹窗查询参数时，客户端 effect 读取该 id、聚焦对应元素并删除存储项。取消、Escape 和异步成功回到基础详情 URL 时均保留该存储值。该机制不应影响新建项目弹窗的同文档焦点恢复。
+
+同时把 `.button--quiet` 的最小高度设为 44px。
+
+Run: `pnpm exec playwright test tests/e2e/project-lifecycle.spec.ts --grep 'restores the task trigger' --reporter=line && pnpm lint`
+
+Expected: PASS；焦点恢复断言在全页导航后成立。
 
 ### Task 6: 统一知识资产与政策机会池
 
@@ -466,3 +554,13 @@ Expected: 所有单元测试、lint、生产构建和 Playwright 场景均通过
 - [ ] **Step 6: 记录提交不可用**
 
 当前目录没有 `.git`，不执行 Git 提交。
+
+- [ ] **Step 7: 隔离端到端测试数据库并补齐驾驶舱关注细节**
+
+为 Playwright 添加 `tests/e2e/global-setup.ts` 和 `tests/e2e/global-teardown.ts`，在测试前删除独立的 `data/public-affairs-e2e.db`，在测试结束后删除它。`playwright.config.ts` 的 `webServer.command` 必须将绝对 `PUBLIC_AFFAIRS_DB_PATH` 指向该独立文件，而不再使用默认演示库。运行 E2E 前记录 `data/public-affairs.db` 的项目数；完整 E2E 后确认该数量不变，并确认临时数据库已删除。
+
+扩展 `tests/unit/attention-list.test.tsx`，令测试项目包含负责人和截止日期，并断言关注项可读显示“负责人：…”与“截止：…”。先运行并确认旧组件失败。随后扩展 `AttentionList` 的输入类型和展示，使每一行除了风险/逾期数还展示 owner、endDate 与语义状态标签；`app/page.tsx` 继续传递真实项目摘要，不引入新查询。
+
+Run: `pnpm vitest run tests/unit/attention-list.test.tsx && CI=1 pnpm exec playwright test --reporter=line && pnpm lint`
+
+Expected: PASS；端到端测试不会写入或保留演示数据库，驾驶舱关注项可直接定位责任人和截止节点。
